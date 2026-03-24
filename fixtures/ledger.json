@@ -1,0 +1,55 @@
+{
+  "file": "src/payments/ledger.py",
+  "file_classification": "buggy",
+  "bugs": [
+    {
+      "id": "PAY-002",
+      "line_range": [216, 247],
+      "category": "logic",
+      "subcategory": "missing-guard-check",
+      "severity": "high",
+      "difficulty": 1,
+      "description": "record_void() subtracts amount_cents from the currency balance without first checking that the balance is sufficient. Unlike record_refund() (lines 171-175) which raises InsufficientFundsError when the refund would exceed the balance, record_void() can push the balance negative. This creates an inconsistent ledger state where the balance does not reflect actual fund availability.",
+      "detection_requires": "Comparing record_void() with record_refund() and noticing the asymmetry: record_refund has a balance check before the subtraction, record_void does not. Both methods decrease the balance.",
+      "correct_behavior": "Should check that amount_cents <= current_balance before subtracting, and raise InsufficientFundsError if the void would result in a negative balance.",
+      "false_positive_traps": []
+    },
+    {
+      "id": "PAY-008",
+      "line_range": [274, 296],
+      "category": "type-data",
+      "subcategory": "float-comparison-for-financial-equality",
+      "severity": "medium",
+      "difficulty": 3,
+      "description": "is_payment_fully_refunded() uses float division (refunded_total / captured_total >= 1.0) to check if a payment is fully refunded. This is incorrect for financial calculations: integer division can lose precision for certain values, and the >= 1.0 comparison against a float ratio is not equivalent to the integer comparison refunded_total >= captured_total. For typical small cent amounts this happens to work, but it is conceptually wrong and could fail for very large amounts where float64 cannot represent the exact ratio.",
+      "detection_requires": "Understanding that financial equality checks should use integer comparison, not float division. Recognizing that refunded_total / captured_total >= 1.0 is not equivalent to refunded_total >= captured_total in all cases due to IEEE 754 float representation limits.",
+      "correct_behavior": "Should use integer comparison: return refunded_total >= captured_total",
+      "false_positive_traps": []
+    }
+  ],
+  "clean_sections": [
+    {
+      "line_range": [1, 46],
+      "note": "Imports, exception classes, and Ledger.__init__. All correct.",
+      "why_might_look_buggy": "The use of defaultdict(int) for balances means accessing a nonexistent currency returns 0, which could look like it silently ignores invalid currencies. But this is correct -- a zero balance for an unused currency is the right default."
+    },
+    {
+      "line_range": [48, 201],
+      "note": "entries property, get_balance, get_entries_for_payment, record_authorization, record_capture, record_refund. All correct.",
+      "why_might_look_buggy": "record_capture does not modify the balance (lines 130-148), which could look like an accounting error. But the docstring explains this is by design: the balance was already increased at authorization time, so capture is a zero-net event."
+    },
+    {
+      "line_range": [249, 318],
+      "note": "get_daily_total, get_payment_total_refunded, summary, clear. All correct.",
+      "why_might_look_buggy": "get_daily_total only counts 'capture' entries, not authorizations. This could look like it undercounts the daily total. But authorizations are holds, not settlements -- only captures represent actual fund movement for daily limit purposes."
+    }
+  ],
+  "metadata": {
+    "language": "python",
+    "loc": 318,
+    "bug_count": 2,
+    "false_positive_trap_count": 0,
+    "difficulty_tier_max": 3,
+    "requires_cross_file_context": false
+  }
+}

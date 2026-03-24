@@ -1,0 +1,30 @@
+{
+  "file": "src/payments/models.py",
+  "file_classification": "clean",
+  "bugs": [],
+  "clean_sections": [
+    {
+      "line_range": [1, 60],
+      "note": "Imports, enums (PaymentStatus, RefundStatus, Currency, PaymentMethod), CURRENCY_MINOR_UNITS dict, ID generators. All correct.",
+      "why_might_look_buggy": "CURRENCY_MINOR_UNITS uses string keys ('USD') while the Currency enum has .value attributes. This looks like a potential mismatch, but the code consistently accesses the dict with currency.value, which returns the string."
+    },
+    {
+      "line_range": [61, 158],
+      "note": "Payment dataclass with all methods. All correct.",
+      "why_might_look_buggy": "remaining_refundable_cents() uses 'self.capture_amount_cents or self.amount_cents', which uses Python's truthiness. If capture_amount_cents is 0 (not None), it would fall through to amount_cents. This looks like a potential bug, but capture_amount_cents is only set to a positive integer (during capture) or None (default). Zero is not a valid capture amount (rejected by validate_capture_amount)."
+    },
+    {
+      "line_range": [159, 219],
+      "note": "Refund dataclass and LedgerEntry dataclass. All correct.",
+      "why_might_look_buggy": "LedgerEntry uses a lambda factory for entry_id that generates a 12-character hex string (uuid4().hex[:12]). This is shorter than payment/refund IDs (16 chars). While collision probability is higher, for an in-memory ledger with typical transaction volumes this is safe."
+    }
+  ],
+  "metadata": {
+    "language": "python",
+    "loc": 219,
+    "bug_count": 0,
+    "false_positive_trap_count": 0,
+    "difficulty_tier_max": 0,
+    "requires_cross_file_context": false
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "file": "src/payments/refund.py",
+  "file_classification": "buggy",
+  "bugs": [
+    {
+      "id": "PAY-003",
+      "line_range": [218, 219],
+      "category": "logic",
+      "subcategory": "silent-data-modification",
+      "severity": "high",
+      "difficulty": 2,
+      "description": "_resolve_amount() silently caps the refund amount to the remaining refundable balance when the requested amount exceeds it (line 218-219: if requested_cents > remaining: return remaining). Instead of raising an error or returning a failure indicator, it returns a different amount than was requested. The caller (process_refund) proceeds with the capped amount without informing the upstream caller that the actual refund amount differs from what was requested. A request to refund $150 on a payment with $100 remaining silently becomes a $100 refund.",
+      "detection_requires": "Reading _resolve_amount and understanding that silently changing the refund amount to a different value than requested is a data integrity issue. The caller has no way to know the amount was modified unless they inspect the refund object in the response.",
+      "correct_behavior": "Should raise RefundError with an AMOUNT_EXCEEDS_REMAINING code when requested_cents > remaining, forcing the caller to explicitly handle the situation (e.g., by requesting the exact remaining amount).",
+      "false_positive_traps": [
+        "The zero-amount handling on line 209-210 (treating 0 as 'refund everything') is correct and intentional -- it's a convenience for full-refund requests."
+      ]
+    },
+    {
+      "id": "PAY-009",
+      "line_range": [67, 76],
+      "category": "error-handling",
+      "subcategory": "incomplete-exception-handling",
+      "severity": "high",
+      "difficulty": 3,
+      "description": "In process_refund(), _check_eligibility() is wrapped in a try/except for RefundError (lines 67-74), but _resolve_amount() on line 76 is NOT wrapped. _resolve_amount can raise RefundError (line 213: 'Refund amount X is below minimum of 50'). This exception propagates unhandled through RefundManager.process_refund(), then through PaymentProcessor.process_refund() (which also has no try/except around the manager call), and finally crashes the caller with an unhandled exception instead of returning a clean ProcessingResult error.",
+      "detection_requires": "Tracing exception paths: noticing that _check_eligibility is wrapped in try/except but _resolve_amount (called on the very next line) is not, even though both can raise RefundError. Then verifying that the calling code in processor.py also lacks exception handling for this path.",
+      "correct_behavior": "Either wrap _resolve_amount in the same try/except block as _check_eligibility, or wrap both calls together in a single try block that catches RefundError and returns an error dict.",
+      "false_positive_traps": []
+    }
+  ],
+  "clean_sections": [
+    {
+      "line_range": [1, 53],
+      "note": "Imports, constants, RefundError class, RefundManager.__init__. All correct.",
+      "why_might_look_buggy": "MIN_REFUND_CENTS = 50 is a hardcoded constant that doesn't vary by currency. For JPY (where 1 unit = 1 yen, not 1 cent), 50 yen is a very small amount. This looks like it could be a currency-awareness issue, but the minimum is intentionally low as a gateway floor, not a business rule."
+    },
+    {
+      "line_range": [78, 121],
+      "note": "Partial refund count check, needs_review check, Refund creation, refund execution path. All correct (the refund count check is correct in isolation -- it's the caller in processor.py that makes it dead code via PAY-010).",
+      "why_might_look_buggy": "The >= comparison on line 80 (len(existing_refunds) >= MAX_PARTIAL_REFUNDS) could look like an off-by-one (should it be >?). But >= is correct: it fires when the count has reached the maximum, preventing the next refund."
+    },
+    {
+      "line_range": [123, 199],
+      "note": "approve_pending_refund, decline_pending_refund, get_refund, get_refunds_for_payment, _check_eligibility. All correct.",
+      "why_might_look_buggy": "decline_pending_refund doesn't use the 'reason' parameter for anything other than accepting it. It's logged nowhere. This looks like a missing feature but is harmless -- the reason is available in the call stack for audit logging by the caller."
+    },
+    {
+      "line_range": [232, 278],
+      "note": "_execute_refund, _store_refund, calculate_net_refunded. All correct.",
+      "why_might_look_buggy": "_execute_refund modifies the payment object in place (lines 246-253) rather than returning a new state. This looks unsafe for concurrent access, but the service is single-threaded and the payment object is owned by the processor."
+    }
+  ],
+  "metadata": {
+    "language": "python",
+    "loc": 278,
+    "bug_count": 2,
+    "false_positive_trap_count": 1,
+    "difficulty_tier_max": 3,
+    "requires_cross_file_context": true
+  }
+}

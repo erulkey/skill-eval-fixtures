@@ -1,0 +1,42 @@
+{
+  "version": "0.1.0",
+  "created": "2026-03-24",
+  "language": "python",
+  "modules": ["src/payments"],
+  "total_bugs": 10,
+  "total_clean_files": 2,
+  "total_false_positive_traps": 5,
+  "files": {
+    "src/payments/processor.py": {
+      "classification": "buggy",
+      "bug_count": 4,
+      "bug_ids": ["PAY-005", "PAY-006", "PAY-007", "PAY-010"]
+    },
+    "src/payments/validator.py": {
+      "classification": "buggy",
+      "bug_count": 2,
+      "bug_ids": ["PAY-001", "PAY-004"]
+    },
+    "src/payments/refund.py": {
+      "classification": "buggy",
+      "bug_count": 2,
+      "bug_ids": ["PAY-003", "PAY-009"]
+    },
+    "src/payments/ledger.py": {
+      "classification": "buggy",
+      "bug_count": 2,
+      "bug_ids": ["PAY-002", "PAY-008"]
+    },
+    "src/payments/models.py": {
+      "classification": "clean",
+      "bug_count": 0,
+      "bug_ids": []
+    },
+    "src/payments/utils.py": {
+      "classification": "clean",
+      "bug_count": 0,
+      "bug_ids": [],
+      "false_positive_trap_count": 5
+    }
+  }
+}

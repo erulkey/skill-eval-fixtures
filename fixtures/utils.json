@@ -1,0 +1,45 @@
+{
+  "file": "src/payments/utils.py",
+  "file_classification": "clean",
+  "bugs": [],
+  "clean_sections": [
+    {
+      "line_range": [1, 97],
+      "note": "Imports, exchange rates constant, format_amount, cents_to_major, major_to_cents, estimate_usd_equivalent. All correct.",
+      "why_might_look_buggy": "estimate_usd_equivalent (lines 82-97) uses float arithmetic (amount_cents / minor_units * rate * usd_minor). This looks like it could have floating-point precision issues. But the function is explicitly documented as 'rough USD equivalent for risk scoring' and uses round() on the final result. The function is not used for settlement or exact financial calculations -- it's for approximate threshold checks."
+    },
+    {
+      "line_range": [100, 165],
+      "note": "sanitize_description, generate_idempotency_hash, is_valid_payment_id, is_valid_refund_id, parse_timestamp, mask_card_number. All correct.",
+      "why_might_look_buggy": "parse_timestamp (lines 145-164) handles None, datetime, and str inputs with isinstance checks. The str case catches ValueError and TypeError from fromisoformat, returning None for unparseable strings. This type-narrowing pattern looks like it could miss cases (e.g., what about int input?), but the function signature only accepts str | datetime | None, and the isinstance chain covers all three types."
+    },
+    {
+      "line_range": [167, 209],
+      "note": "safe_get_nested, clamp, batch_items, format_error_response. All correct.",
+      "why_might_look_buggy": "clamp (lines 192-198) uses sequential if statements instead of min/max. This looks unnecessarily verbose and could seem like it might miss the case where value == low or value == high. But the logic is correct: values at the boundaries pass through unchanged, which is correct for an inclusive [low, high] range."
+    },
+    {
+      "line_range": [211, 225],
+      "note": "format_log_timestamp and invalidate_cache_entry. Both correct.",
+      "why_might_look_buggy": "format_log_timestamp uses datetime.utcnow() which is deprecated in Python 3.12+ in favor of datetime.now(timezone.utc). The function still works correctly -- utcnow() returns the right time, it just lacks timezone info. Since the output is a formatted string (not a datetime object used in comparisons), the missing tzinfo doesn't affect correctness. invalidate_cache_entry has a bare 'except KeyError: pass' that looks like a swallowed exception. But KeyError on dict deletion just means the key was already absent, which is the intended outcome -- the function is idempotent by design."
+    },
+    {
+      "line_range": [228, 253],
+      "note": "should_apply_surcharge, retry_operation. All correct.",
+      "why_might_look_buggy": "should_apply_surcharge has a complex set of conditions that looks like it could have inverted logic or miss edge cases. The function checks: (1) not international -> no surcharge, (2) not credit_card -> no surcharge, (3) currency-specific amount thresholds. All branches are correct. The threshold for JPY (10,000 yen) correctly accounts for JPY having no minor units. retry_operation re-raises last_exception which could theoretically be None if max_attempts is 0, but the default is 3 and the function never sets max_attempts to 0 internally."
+    },
+    {
+      "line_range": [256, 286],
+      "note": "normalize_currency_code, compute_processing_fee_cents. All correct.",
+      "why_might_look_buggy": "compute_processing_fee_cents uses integer arithmetic (amount_cents * rate_bps // 10000) which truncates fractional cents. This looks like it could round incorrectly -- for example, 99 cents at 250 bps = 99 * 250 // 10000 = 24750 // 10000 = 2 cents (not 2.475). The truncation is intentional: we never charge more than the exact rate."
+    }
+  ],
+  "metadata": {
+    "language": "python",
+    "loc": 286,
+    "bug_count": 0,
+    "false_positive_trap_count": 5,
+    "difficulty_tier_max": 0,
+    "requires_cross_file_context": false
+  }
+}

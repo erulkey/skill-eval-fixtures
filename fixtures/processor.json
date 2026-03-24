@@ -1,0 +1,79 @@
+{
+  "file": "src/payments/processor.py",
+  "file_classification": "buggy",
+  "bugs": [
+    {
+      "id": "PAY-005",
+      "line_range": [218, 218],
+      "category": "error-handling",
+      "subcategory": "premature-state-mutation",
+      "severity": "medium",
+      "difficulty": 2,
+      "description": "In capture_payment(), payment.capture_amount_cents is set to capture_amount on line 218 BEFORE the ledger write in the try block (lines 220-230). If the ledger write fails (exception on lines 231-238), the method returns an error result, but the payment object already has capture_amount_cents set to the attempted capture amount. Subsequent code that reads capture_amount_cents (such as remaining_refundable_cents() which uses 'self.capture_amount_cents or self.amount_cents') will use this incorrect value even though no capture actually occurred.",
+      "detection_requires": "Noticing that the state mutation on line 218 happens before the try block, and understanding that if the try block fails, the mutation is not rolled back. Comparing with create_payment() which correctly only updates payment state after the ledger write succeeds.",
+      "correct_behavior": "Move 'payment.capture_amount_cents = capture_amount' into the success path after the try block, alongside the status update on line 239.",
+      "false_positive_traps": []
+    },
+    {
+      "id": "PAY-006",
+      "line_range": [321, 326],
+      "category": "logic",
+      "subcategory": "incomplete-result-handling",
+      "severity": "high",
+      "difficulty": 2,
+      "description": "process_refund() creates a new RefundManager and calls process_refund(), then checks refund_result.get('success') on line 324. When a refund requires manual review, the RefundManager returns {'success': True, 'requires_review': True} -- the refund is NOT actually processed, just queued. But the processor treats this as a completed refund, returning ProcessingResult(success=True) to the caller. The caller has no way to know the refund is pending review: the payment status is still CAPTURED with refunded_amount_cents=0, yet the result says success.",
+      "detection_requires": "Tracing the refund flow across processor.py and refund.py. Understanding that RefundManager.process_refund returns success=True for both immediately-processed AND needs-review refunds. The processor doesn't check the 'requires_review' flag.",
+      "correct_behavior": "Should either check refund_result.get('requires_review') and return a distinct result (e.g., success=True but with a 'pending_review' indicator), or the RefundManager should not return success=True for unprocessed refunds.",
+      "false_positive_traps": []
+    },
+    {
+      "id": "PAY-007",
+      "line_range": [346, 355],
+      "category": "logic",
+      "subcategory": "duplicate-key-overwrite",
+      "severity": "medium",
+      "difficulty": 3,
+      "description": "bulk_capture() iterates over payment_ids and stores results in a dict keyed by payment ID (line 350). If the same payment_id appears more than once in the input list, the first capture succeeds and the second fails (INVALID_STATUS, since the payment is now CAPTURED). The second result overwrites the first in the dict, so the caller sees only the failure result for that payment ID. The capture actually succeeded, but the return value indicates failure.",
+      "detection_requires": "Recognizing that the results dict uses payment_id as the key, so duplicate IDs in the input list cause overwrite. Understanding that the second capture attempt will fail because the first already changed the payment status.",
+      "correct_behavior": "Should either deduplicate the input list before processing, skip already-processed IDs, or use a list of results instead of a dict to preserve all results.",
+      "false_positive_traps": []
+    },
+    {
+      "id": "PAY-010",
+      "line_range": [321, 321],
+      "category": "cross-file",
+      "subcategory": "ephemeral-state-manager",
+      "severity": "high",
+      "difficulty": 4,
+      "description": "process_refund() creates a new RefundManager instance on every call (line 321). The RefundManager tracks refund history in self._payment_refunds (used for the MAX_PARTIAL_REFUNDS check on line 80 of refund.py). Since a fresh manager is created per call, the refund count is always zero, making the MAX_PARTIAL_REFUNDS limit (10 refunds per payment) completely ineffective. A payment can receive unlimited partial refunds.",
+      "detection_requires": "Cross-file analysis: understanding that RefundManager is stateful (tracks refund counts) but is instantiated as a throwaway object in processor.py. The bug requires reading both processor.py (where the manager is created) and refund.py (where the count check happens) to see that the count check is dead code.",
+      "correct_behavior": "The RefundManager should be a persistent instance on the PaymentProcessor (stored as self._refund_manager in __init__), or the refund count should be checked against the payment model or ledger rather than the manager's ephemeral internal state.",
+      "false_positive_traps": []
+    }
+  ],
+  "clean_sections": [
+    {
+      "line_range": [1, 55],
+      "note": "Imports, ProcessingResult dataclass. All correct.",
+      "why_might_look_buggy": "ProcessingResult.to_dict() only includes error info when error_code is set (line 49), which means error_message alone without error_code is silently dropped. This is by design -- error_code is the primary indicator."
+    },
+    {
+      "line_range": [57, 180],
+      "note": "PaymentProcessor.__init__, get_payment, list_payments, create_payment. All correct.",
+      "why_might_look_buggy": "create_payment catches a broad Exception on line 157 from the ledger call. This could look like it swallows specific errors. But the handler properly sets FAILED status, stores the payment, logs the error, and returns a descriptive error result -- this is correct error handling."
+    },
+    {
+      "line_range": [250, 298],
+      "note": "void_payment implementation. All correct.",
+      "why_might_look_buggy": "void_payment uses the original amount_cents for the void amount, not capture_amount_cents. This could look wrong for partial captures, but the code correctly prevents voiding captured payments (line 263 checks AUTHORIZED status only)."
+    }
+  ],
+  "metadata": {
+    "language": "python",
+    "loc": 380,
+    "bug_count": 4,
+    "false_positive_trap_count": 0,
+    "difficulty_tier_max": 4,
+    "requires_cross_file_context": true
+  }
+}

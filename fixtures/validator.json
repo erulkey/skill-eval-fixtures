@@ -1,0 +1,55 @@
+{
+  "file": "src/payments/validator.py",
+  "file_classification": "buggy",
+  "bugs": [
+    {
+      "id": "PAY-001",
+      "line_range": [101, 123],
+      "category": "logic",
+      "subcategory": "missing-boundary-validation",
+      "severity": "high",
+      "difficulty": 1,
+      "description": "validate_amount() checks that the amount does not exceed the per-currency transaction limit, but never checks that the amount is positive. Zero and negative amounts pass validation and proceed to payment processing, which could create zero-dollar authorizations or negative-amount payments in the ledger.",
+      "detection_requires": "Reading the function and noticing the absence of a lower-bound check. The docstring says 'positive integer' but the code only enforces the upper bound.",
+      "correct_behavior": "Should reject amount_cents <= 0 with an INVALID_AMOUNT error before checking the upper limit.",
+      "false_positive_traps": []
+    },
+    {
+      "id": "PAY-004",
+      "line_range": [114, 114],
+      "category": "logic",
+      "subcategory": "case-sensitivity-mismatch",
+      "severity": "medium",
+      "difficulty": 2,
+      "description": "validate_currency() normalizes the input with .upper() for the supported-currency check (line 135), so lowercase currency codes like 'eur' pass validation. However, validate_amount() on line 114 uses the raw (possibly lowercase) currency string to look up TRANSACTION_LIMITS. Since the dict keys are uppercase ('EUR', 'USD', etc.), a lowercase lookup misses and falls back to the USD default limit. This means a lowercase 'eur' payment gets the USD transaction limit instead of the EUR limit, allowing EUR payments up to $500,000 instead of the correct EUR450,000 limit.",
+      "detection_requires": "Tracing the data flow from validate_payment_request through validate_currency and validate_amount, noticing that validate_currency normalizes but the raw input continues through to validate_amount's limit lookup.",
+      "correct_behavior": "Either validate_currency should reject non-uppercase input, or validate_amount should normalize the currency string before the lookup.",
+      "false_positive_traps": []
+    }
+  ],
+  "clean_sections": [
+    {
+      "line_range": [1, 48],
+      "note": "Imports, constants, regex patterns, and MIN_AMOUNT_CENTS definition. All correct.",
+      "why_might_look_buggy": "The MIN_AMOUNT_CENTS constant is defined but never used in validate_amount, which could look like a missing check. However, it is used as documentation of the gateway minimum and the actual minimum enforcement is a design choice."
+    },
+    {
+      "line_range": [51, 98],
+      "note": "ValidationResult dataclass and validate_payment_request orchestrator. All correct.",
+      "why_might_look_buggy": "validate_payment_request checks description only when truthy (line 88), which means an empty string skips validation. This is correct -- empty descriptions are allowed."
+    },
+    {
+      "line_range": [126, 327],
+      "note": "validate_currency, validate_payment_method, validate_description, validate_metadata, validate_refund_request, validate_card_number, validate_capture_amount. All correct.",
+      "why_might_look_buggy": "validate_refund_request has a strict > comparison for amount vs remaining (line 260), which might look like it should be >= to reject exact-remaining refunds. But allowing a refund of exactly the remaining amount is correct behavior (full refund of remaining balance)."
+    }
+  ],
+  "metadata": {
+    "language": "python",
+    "loc": 326,
+    "bug_count": 2,
+    "false_positive_trap_count": 0,
+    "difficulty_tier_max": 2,
+    "requires_cross_file_context": true
+  }
+}
