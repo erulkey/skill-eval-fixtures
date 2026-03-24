@@ -5,7 +5,7 @@
   "modules": ["src/payments"],
   "total_bugs": 10,
   "total_clean_files": 2,
-  "total_false_positive_traps": 5,
+  "total_false_positive_traps": 6,
   "files": {
     "src/payments/processor.py": {
       "classification": "buggy",
@@ -20,7 +20,8 @@
     "src/payments/refund.py": {
       "classification": "buggy",
       "bug_count": 2,
-      "bug_ids": ["PAY-003", "PAY-009"]
+      "bug_ids": ["PAY-003", "PAY-009"],
+      "false_positive_trap_count": 1
     },
     "src/payments/ledger.py": {
       "classification": "buggy",
