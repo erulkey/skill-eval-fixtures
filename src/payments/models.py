@@ -145,6 +145,18 @@ class Payment:
         if isinstance(status, str):
             status = PaymentStatus(status)
 
+        created_at = data.get("created_at")
+        if isinstance(created_at, str):
+            created_at = datetime.fromisoformat(created_at)
+        elif created_at is None:
+            created_at = datetime.now(timezone.utc)
+
+        updated_at = data.get("updated_at")
+        if isinstance(updated_at, str):
+            updated_at = datetime.fromisoformat(updated_at)
+        elif updated_at is None:
+            updated_at = datetime.now(timezone.utc)
+
         return cls(
             amount_cents=data["amount_cents"],
             currency=currency,
@@ -152,6 +164,8 @@ class Payment:
             description=data.get("description", ""),
             payment_id=data.get("payment_id", generate_payment_id()),
             status=status,
+            created_at=created_at,
+            updated_at=updated_at,
             metadata=data.get("metadata", {}),
             refunded_amount_cents=data.get("refunded_amount_cents", 0),
             capture_amount_cents=data.get("capture_amount_cents"),
