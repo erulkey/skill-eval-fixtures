@@ -188,3 +188,29 @@ class TestGetPayment:
 
     def test_get_nonexistent_payment(self, processor):
         assert processor.get_payment("pay_nope") is None
+
+
+class TestDailyLimit:
+    def test_payment_under_daily_limit(self, processor):
+        result = processor.create_payment(
+            amount_cents=100_000, currency="USD", method="credit_card"
+        )
+        assert result.success is True
+
+    def test_payment_exceeds_daily_limit(self, processor):
+        """Authorize several payments to consume most of the daily limit,
+        then try one that pushes over."""
+        # DAILY_LIMIT_USD_CENTS is $2,000,000 = 200_000_000 cents
+        # Per-txn limit is $500,000 = 50_000_000 cents, so we need multiple.
+        for _ in range(4):
+            r = processor.create_payment(
+                amount_cents=49_000_000, currency="USD", method="credit_card"
+            )
+            assert r.success is True
+        # 4 * 49_000_000 = 196_000_000 authorized. Limit is 200_000_000.
+        # Next 5_000_000 would push to 201_000_000 -- should be rejected.
+        r_over = processor.create_payment(
+            amount_cents=5_000_000, currency="USD", method="credit_card"
+        )
+        assert r_over.success is False
+        assert r_over.error_code == "DAILY_LIMIT_EXCEEDED"

@@ -20,11 +20,13 @@ from src.payments.models import (
     PaymentStatus,
 )
 from src.payments.utils import (
+    estimate_usd_equivalent,
     format_amount,
     generate_idempotency_hash,
     sanitize_description,
 )
 from src.payments.validator import (
+    DAILY_LIMIT_USD_CENTS,
     ValidationResult,
     validate_capture_amount,
     validate_payment_request,
@@ -66,6 +68,7 @@ class PaymentProcessor:
         self._ledger = ledger or Ledger()
         self._payments: dict[str, Payment] = {}
         self._processing_log: list[dict[str, Any]] = []
+        self._daily_totals: dict[str, int] = {}  # date-string -> USD-cents authorized
 
     @property
     def ledger(self) -> Ledger:
@@ -135,6 +138,20 @@ class PaymentProcessor:
                 error_message=str(exc),
             )
 
+        # Enforce daily authorization limit (converted to USD equivalent)
+        usd_equiv = estimate_usd_equivalent(amount_cents, currency_enum)
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        current_daily = self._daily_totals.get(today, 0)
+        if current_daily + usd_equiv > DAILY_LIMIT_USD_CENTS:
+            return ProcessingResult(
+                success=False,
+                error_code="DAILY_LIMIT_EXCEEDED",
+                error_message=(
+                    f"Daily authorization limit of {DAILY_LIMIT_USD_CENTS} USD cents "
+                    f"would be exceeded (current: {current_daily}, requested: {usd_equiv})"
+                ),
+            )
+
         payment = Payment(
             amount_cents=amount_cents,
             currency=currency_enum,
@@ -169,13 +186,15 @@ class PaymentProcessor:
         payment.status = PaymentStatus.AUTHORIZED
         payment.updated_at = datetime.now(timezone.utc)
         self._payments[payment.payment_id] = payment
+        self._daily_totals[today] = current_daily + usd_equiv
         self._log_operation("authorize", payment, success=True)
 
-        logger.info(
-            "Payment authorized: %s for %s",
-            payment.payment_id,
-            format_amount(amount_cents, currency_enum),
-        )
+        log_msg = "Payment authorized: %s for %s"
+        log_args: list[Any] = [payment.payment_id, format_amount(amount_cents, currency_enum)]
+        if currency_enum != Currency.USD:
+            log_msg += " (~%s USD equivalent)"
+            log_args.append(format_amount(usd_equiv, Currency.USD))
+        logger.info(log_msg, *log_args)
         return ProcessingResult(success=True, payment=payment)
 
     def capture_payment(
