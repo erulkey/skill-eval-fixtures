@@ -16,7 +16,6 @@ from typing import Any
 from src.payments.models import (
     Currency,
     PaymentMethod,
-    PaymentStatus,
 )
 
 logger = logging.getLogger(__name__)
@@ -214,54 +213,6 @@ def validate_metadata(metadata: dict[str, Any]) -> ValidationResult:
             is_valid=False,
             error_code="METADATA_TOO_LARGE",
             error_message="Metadata exceeds 4KB size limit",
-        )
-
-    return ValidationResult(is_valid=True)
-
-
-def validate_refund_request(
-    payment_id: str,
-    amount_cents: int,
-    payment_status: PaymentStatus,
-    original_amount_cents: int,
-    already_refunded_cents: int,
-) -> ValidationResult:
-    """Validate a refund request against payment state.
-
-    Checks that the payment is in a refundable state and that the
-    requested refund amount doesn't exceed what's available.
-    """
-    if not payment_id:
-        return ValidationResult(
-            is_valid=False,
-            error_code="MISSING_PAYMENT_ID",
-            error_message="Payment ID is required for refund",
-        )
-
-    if not isinstance(amount_cents, int) or amount_cents <= 0:
-        return ValidationResult(
-            is_valid=False,
-            error_code="INVALID_REFUND_AMOUNT",
-            error_message="Refund amount must be a positive integer",
-        )
-
-    refundable_statuses = {
-        PaymentStatus.CAPTURED,
-        PaymentStatus.PARTIALLY_REFUNDED,
-    }
-    if payment_status not in refundable_statuses:
-        return ValidationResult(
-            is_valid=False,
-            error_code="PAYMENT_NOT_REFUNDABLE",
-            error_message=f"Payment in status '{payment_status.value}' cannot be refunded",
-        )
-
-    remaining = original_amount_cents - already_refunded_cents
-    if amount_cents > remaining:
-        return ValidationResult(
-            is_valid=False,
-            error_code="REFUND_EXCEEDS_REMAINING",
-            error_message=f"Refund of {amount_cents} exceeds remaining refundable amount of {remaining}",
         )
 
     return ValidationResult(is_valid=True)
